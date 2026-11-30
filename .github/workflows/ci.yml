@@ -99,8 +99,8 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-      SEND_SMS_HOOK_URI: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/auth-send-sms
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || secrets.PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
+      SEND_SMS_HOOK_URI: https://${{ vars.SUPABASE_PROJECT_REF || secrets.PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/auth-send-sms
       SEND_SMS_HOOK_SECRETS: ${{ secrets.SEND_SMS_HOOK_SECRETS }}
     steps:
       - uses: actions/checkout@v4

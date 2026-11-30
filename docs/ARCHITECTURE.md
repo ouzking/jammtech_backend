@@ -78,6 +78,21 @@ vehicles ─┬─ vehicle_members (owner|member) · vehicle_rules · vehicle_ge
 | T8 | Lien de suivi de trajet : même format que le SOS, **clé HMAC dérivée distincte**. | Un lien de trajet ne peut jamais ouvrir un SOS (et inversement). |
 | T9 | Phase 2 : modèle, webhook `tracker-event` et alertes ; **aucune commande à distance**. Un test vérifie qu'aucune fonction de coupure moteur n'existe. | Cadre juridique et de sécurité non validé ; couper un moteur en mouvement est dangereux. |
 
+## V1 « Transport sécurisé » (2026-11-30)
+
+| # | Décision | Pourquoi |
+|---|---|---|
+| V1 | Maison et véhicules **conservés** côté backend (tables, fonctions, tests), simplement inutilisés par l'app V1. | Demande produit : réactivation en V2 sans migration inverse. |
+| V2 | Connexion **par SMS sans mot de passe** (déjà supportée par Supabase Auth). Code secret oublié : réinitialisation autorisée seulement si un OTP a été vérifié il y a moins de 10 min ; le code de détresse est alors effacé. | Public peu lettré (modèle Wave). Un voleur ayant la SIM ne peut pas découvrir le code de détresse. |
+| V3 | `app-unlock` : le code secret ouvre l'app ; le code de détresse renvoie la même réponse et déclenche un SOS silencieux. | Même garantie que `disarm` et `trip-checkin`. |
+| V4 | Hook OTP : 1,8 s par fournisseur, 2 au plus ; préchauffage des fonctions critiques toutes les 4 min (pg_cron). | Supabase Auth abandonne le hook après 5 s (« Failed to reach hook »). |
+| V5 | Proxy `geocode` : 1 requête/s vers Nominatim pour toute l'app, 30/min par utilisateur, cache 30 j des recherches, jamais des positions. MapTiler par simple secret. | Politique d'usage de Nominatim ; minimisation des données de position. |
+| V6 | Appel vocal SOS préparé mais **désactivé** ; jamais pour un SOS silencieux. | Coût à valider ; rappeler une victime sous contrainte la mettrait en danger. |
+
+Réponses aux questions ouvertes de `BACKEND_V1.md` :
+- SMS « trajet démarré » : **seulement aux proches sans l'app** (les autres ont un push). Modifiable dans `_shared/trip.ts`.
+- Textes wolof : **non validés**. Les SMS sont en français ; le message vocal wolof est un fichier audio à enregistrer et valider par un locuteur.
+
 ## Fournisseurs SMS — comparaison
 
 Critères : délivrabilité sur Orange / Free / Expresso, coût, latence, accusés de livraison, Sender ID.

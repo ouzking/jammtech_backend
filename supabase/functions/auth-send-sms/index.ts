@@ -9,7 +9,7 @@
 import { Webhook } from "npm:standardwebhooks@1.0.0";
 import { env, maskPhone, optionalEnv } from "../_shared/env.ts";
 import { sms } from "../_shared/messages.ts";
-import { sendSms } from "../_shared/sms.ts";
+import { providersFromEnv, sendSms } from "../_shared/sms.ts";
 import { rpc } from "../_shared/supabase.ts";
 import { isValidPhone } from "../_shared/validation.ts";
 
@@ -47,7 +47,8 @@ Deno.serve(async (req) => {
     return hookError(429, "Trop de codes demandés pour ce numéro. Réessayez plus tard.");
   }
 
-  const res = await sendSms(phone, sms.otp(otp), { timeoutMs: 5000 });
+  // Supabase Auth abandonne le hook après 5 s : 1,8 s par fournisseur, 2 fournisseurs au plus.
+  const res = await sendSms(phone, sms.otp(otp), { timeoutMs: 1800, providers: providersFromEnv().slice(0, 2) });
   if (!res.ok) return hookError(502, "L'envoi du SMS a échoué. Réessayez dans un instant.");
   return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
 });

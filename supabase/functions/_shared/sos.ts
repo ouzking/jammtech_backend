@@ -6,6 +6,7 @@ import { type PushTarget, sendPush } from "./push.ts";
 import { sendSms } from "./sms.ts";
 import { rpc } from "./supabase.ts";
 import { createTrackToken } from "./track-token.ts";
+import { placeSosCall, voiceEnabled } from "./voice.ts";
 
 export interface Recipient {
   contact_id: string;
@@ -38,6 +39,16 @@ export interface DispatchDeps {
   sendSms: typeof sendSms;
   trackSecret?: string;
   trackBaseUrl?: string;
+  /** Appel vocal (null = désactivé). */
+  placeCall?: typeof placeSosCall | null;
+}
+
+export interface VoiceCallRecord {
+  contact_id: string;
+  status: "sent" | "failed";
+  provider: string;
+  provider_message_id?: string;
+  error?: string;
 }
 
 function defaultDeps(): DispatchDeps {
@@ -46,6 +57,7 @@ function defaultDeps(): DispatchDeps {
     sendSms,
     trackSecret: optionalEnv("TRACK_TOKEN_SECRET"),
     trackBaseUrl: optionalEnv("TRACK_PAGE_URL"),
+    placeCall: voiceEnabled() ? placeSosCall : null,
   };
 }
 
@@ -69,6 +81,7 @@ export async function dispatchSosAlert(result: SosStartResult, deps: DispatchDep
   const silent = result.event.silent;
   const updates: NotificationUpdate[] = [];
   const deadTokens: string[] = [];
+  const voiceCalls: VoiceCallRecord[] = [];
 
   const jobs = result.recipients.flatMap((r) =>
     (r.notifications ?? []).map(async (n) => {
@@ -121,8 +134,27 @@ export async function dispatchSosAlert(result: SosStartResult, deps: DispatchDep
     );
   }
 
+  // Appel vocal (si activé) : proches SANS l'app, SOS visible uniquement, une
+  // seule fois (pas au rejeu). Message enregistré en wolof + français.
+  if (deps.placeCall && !silent && result.created && deps.trackSecret) {
+    const call = deps.placeCall;
+    for (const r of result.recipients.filter((x) => x.push_tokens.length === 0)) {
+      jobs.push((async () => {
+        const token = await createTrackToken(deps.trackSecret!, result.event.id, r.contact_id);
+        const v = await call(r.phone, name, token);
+        voiceCalls.push({
+          contact_id: r.contact_id,
+          status: v.ok ? "sent" : "failed",
+          provider: v.provider,
+          provider_message_id: v.callId,
+          error: v.error,
+        });
+      })());
+    }
+  }
+
   await Promise.allSettled(jobs);
-  return { updates, deadTokens };
+  return { updates, deadTokens, voiceCalls };
 }
 
 export interface SosResolveResult {
@@ -199,8 +231,21 @@ export async function startAndDispatchSos(args: {
     p_lng: args.lng ?? null,
     p_accuracy_m: args.accuracy ?? null,
   });
-  const { updates, deadTokens } = await dispatchSosAlert(result);
+  const { updates, deadTokens, voiceCalls } = await dispatchSosAlert(result);
   await saveNotificationUpdates(updates);
+  if (voiceCalls.length) {
+    const { adminClient } = await import("./supabase.ts");
+    await adminClient().from("sos_notifications").insert(voiceCalls.map((v) => ({
+      sos_event_id: result.event.id,
+      contact_id: v.contact_id,
+      channel: "voice",
+      status: v.status,
+      provider: v.provider,
+      provider_message_id: v.provider_message_id ?? null,
+      error: v.error ?? null,
+      sent_at: v.status === "sent" ? new Date().toISOString() : null,
+    })));
+  }
   await deleteDeadTokens(deadTokens).catch(() => {});
   return { result, updates };
 }

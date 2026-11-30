@@ -15,6 +15,65 @@ final supabase = Supabase.instance.client;
 
 ---
 
+## V1 « Transport sécurisé » — ce qui change (2026-11-30)
+
+La V1 publiée utilise : connexion, profil, code secret, proches, trajets (§12), SOS (§4–5), push, conformité.
+La maison (§6–8) et les véhicules (§13) restent disponibles côté backend pour la V2.
+
+### Connexion par SMS, sans mot de passe
+
+```dart
+await supabase.auth.signInWithOtp(phone: '+221771234567', shouldCreateUser: true); // inscription ET connexion
+final res = await supabase.auth.verifyOTP(type: OtpType.sms, phone: phone, token: code);
+await supabase.from('profiles').update({'full_name': prenom}).eq('id', res.user!.id); // si vide
+```
+
+Un SMS par inscription et par connexion sur un nouveau téléphone (5 par heure et 10 par jour par numéro,
+renvoi après 30 s, numéros +221 uniquement).
+
+### Code secret (= code de désarmement) et code de détresse (= code de contrainte)
+
+```dart
+await supabase.rpc('get_security_codes_status');            // {has_disarm_code, has_duress_code}
+await supabase.rpc('set_security_codes', params: {          // création / changement
+  'p_current_disarm_code': ancienOuNull, 'p_new_disarm_code': '1234', 'p_new_duress_code': '9999'});
+
+// Déverrouiller l'app (en ligne) :
+final r = await supabase.functions.invoke('app-unlock', body: {'code': saisie, 'lat': lat, 'lng': lng});
+// 200 {ok: true}  ·  401 invalid_code  ·  429 locked (5 essais → 5 min)  ·  412 no_secret_code
+
+// Code secret oublié : refaire une vérification SMS (signInWithOtp + verifyOTP), puis dans les 10 min :
+await supabase.rpc('reset_secret_code_after_otp', params: {'p_new_code': '4321'});
+// Le code de détresse est effacé : proposer de le redéfinir.
+```
+
+> ⚠️ Le **code de détresse** saisi pour déverrouiller l'app (ou au « Tout va bien ? ») renvoie **exactement**
+> la même réponse que le code secret : l'app ouvre normalement, sans aucune différence. Un SOS silencieux part.
+> Hors ligne, l'app peut vérifier localement (empreintes des deux codes) et doit envoyer `app-unlock` dès le
+> retour du réseau, sans rien afficher.
+
+### Recherche d'adresses (OpenStreetMap)
+
+Ne pas appeler Nominatim directement depuis l'app : sa politique interdit l'usage intensif. Passer par :
+
+```dart
+final r = await supabase.functions.invoke('geocode', body: {'q': 'Rond-point Jet d\'eau', 'limit': 5});
+final rev = await supabase.functions.invoke('geocode', body: {'lat': 14.71, 'lng': -17.46});
+// {places: [{label, lat, lng, type}], cached}   429 : 30 recherches/min   503 : réessayer
+```
+
+Recherches mises en cache 30 jours (sans lien avec l'utilisateur) ; adresses d'une position jamais mises en
+cache. Les **tuiles** de carte restent à charger par l'app : prévoir un fournisseur de tuiles (MapTiler,
+Stadia…) avant un fort trafic, la politique d'OSM interdisant l'usage intensif de `tile.openstreetmap.org`.
+
+### Appel vocal SOS (préparé, désactivé)
+
+Pour les proches **sans l'app**, un appel automatique peut doubler le SMS : message wolof enregistré, puis
+français, « Appuyez sur 1 pour l'appeler ». Jamais pour un SOS silencieux. Activation par secrets
+(`VOICE_PROVIDER=twilio`…), après validation du coût. Trace : `sos_notifications.channel = 'voice'`.
+
+---
+
 ## 1. Authentification (téléphone + mot de passe, OTP SMS)
 
 | Étape | Appel |

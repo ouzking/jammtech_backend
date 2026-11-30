@@ -499,3 +499,12 @@ verify_jwt = false
 
 [functions.tracker-event]
 verify_jwt = false
+
+[functions.app-unlock]
+verify_jwt = false
+
+[functions.geocode]
+verify_jwt = false
+
+[functions.voice-callback]
+verify_jwt = false

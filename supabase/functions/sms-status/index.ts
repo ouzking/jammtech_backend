@@ -6,19 +6,7 @@
 import { env, optionalEnv, timingSafeEqual } from "../_shared/env.ts";
 import { handler, HttpError, json } from "../_shared/http.ts";
 import { rpc } from "../_shared/supabase.ts";
-
-async function twilioSignature(authToken: string, url: string, params: URLSearchParams): Promise<string> {
-  const data = url + [...params.keys()].sort().map((k) => k + params.get(k)).join("");
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(authToken),
-    { name: "HMAC", hash: "SHA-1" },
-    false,
-    ["sign"],
-  );
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
-  return btoa(String.fromCharCode(...sig));
-}
+import { twilioSignature } from "../_shared/voice.ts";
 
 Deno.serve(handler(["POST"], async (req) => {
   const url = new URL(req.url);

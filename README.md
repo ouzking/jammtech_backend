@@ -32,6 +32,9 @@ supabase/
     trip-arrive/ trip-cancel/ Arrivée, annulation
     trip-watchdog/            Escalade serveur (pg_cron) et envoi des notifications de trajet
     tracker-event/            Webhook des traceurs GPS de véhicules (sans commande à distance)
+    app-unlock/               Déverrouillage par code secret (code de détresse indiscernable) — V1
+    geocode/                  Recherche d'adresses OpenStreetMap avec cache (proxy Nominatim / MapTiler) — V1
+    voice-callback/           Appel vocal SOS : touche 1 → mise en relation (désactivé par défaut)
     _shared/                  HTTP, validation, SMS multi-fournisseurs, FCM, jetons, textes FR
     tests/                    Tests unitaires Deno + tests e2e (CI)
   tests/database/             Tests pgTAP (RLS A/B, SOS, contrainte, rétention, conformité)
@@ -88,6 +91,8 @@ Realtime) : `scripts/test-db-local.sh`.
 | | `TRACK_TOKEN_SECRET`, `TRACK_PAGE_URL` | Liens de suivi SOS |
 | | `SMS_STATUS_CALLBACK_URL`, `SMS_STATUS_WEBHOOK_KEY` | Accusés de livraison |
 | | `ALLOWED_ORIGINS` | CORS (domaine de la page de suivi) |
+| | `MAPTILER_API_KEY`, `GEOCODER_CONTACT_EMAIL` | Géocodage (vide = Nominatim public, 1 req/s) |
+| | `VOICE_PROVIDER`, `VOICE_FROM`, `VOICE_CALLBACK_URL`, `VOICE_AUDIO_WO_URL` | Appel vocal SOS (désactivé si vide) |
 | Vault (Postgres) | `project_url`, `cron_secret` | Utilisés par pg_cron (`scripts/configure-vault.sh`) |
 
 `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` sont fournis automatiquement aux fonctions. **La clé
